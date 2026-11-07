@@ -49,7 +49,7 @@ namespace GameLib.Editor
         private static GUIStyle _detailTitleStyle;
         private static GUIStyle _richTagsStyle;
 
-        [MenuItem("GameLib/UPM Utils/UPM Utils")]
+        [MenuItem("GameLib/UPM Utils/UPM Utils...")]
         public static void Open()
         {
             GetWindow<UPMUtilsWindow>("UPM Utils");
