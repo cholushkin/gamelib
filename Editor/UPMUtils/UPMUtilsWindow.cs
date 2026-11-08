@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEditor;
 using UnityEditor.PackageManager;
 using UnityEngine;
@@ -18,6 +19,8 @@ namespace GameLib.Editor
         private const float StatusGridWidth = StatusCellWidth * 2f;
         private const float IconColumnWidth = 72f;
         private const float DetailIconSize = 72f;
+        private const int SourceLocationMaxChars = 58;
+        private const float ExpandArrowSize = 16f;
 
         private Vector2 _scrollPosition;
 
@@ -48,6 +51,7 @@ namespace GameLib.Editor
         private static GUIStyle _statusBadStyle;
         private static GUIStyle _detailTitleStyle;
         private static GUIStyle _richTagsStyle;
+        private static GUIStyle _expandArrowStyle;
 
         [MenuItem("GameLib/UPM Utils/UPM Utils")]
         public static void Open()
@@ -59,6 +63,7 @@ namespace GameLib.Editor
         {
             Selection.selectionChanged += Repaint;
             PullLocalUPMPackages.StatusChanged += Repaint;
+            PackageSourceSwitcher.SourcesChanged += Repaint;
 
             // Automatically inspect packages when first opened.
             EditorApplication.delayCall += CheckOnOpen;
@@ -68,6 +73,7 @@ namespace GameLib.Editor
         {
             Selection.selectionChanged -= Repaint;
             PullLocalUPMPackages.StatusChanged -= Repaint;
+            PackageSourceSwitcher.SourcesChanged -= Repaint;
             EditorApplication.delayCall -= CheckOnOpen;
         }
 
@@ -77,7 +83,10 @@ namespace GameLib.Editor
                 return;
 
             if (!GameLibModuleScanner.HasScanned)
+            {
                 GameLibModuleScanner.Scan();
+                _ = PackageSourceSwitcher.RefreshKnownSourcesAsync();
+            }
 
             if (PullLocalUPMPackages.IsRunning ||
                 PullLocalUPMPackages.HasCachedStatuses)
@@ -127,7 +136,7 @@ namespace GameLib.Editor
                 "GameLib Modules (UPM)", EditorStyles.boldLabel);
 
             using (new EditorGUI.DisabledScope(
-                PullLocalUPMPackages.IsRunning))
+                PullLocalUPMPackages.IsRunning || PackageSourceSwitcher.IsRunning))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
@@ -145,12 +154,29 @@ namespace GameLib.Editor
                         CheckAll();
                     }
                 }
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button(
+                        "Switch All to Git",
+                        GUILayout.Height(26)))
+                    {
+                        SwitchAllToGit();
+                    }
+
+                    if (GUILayout.Button(
+                        "Switch All to Local",
+                        GUILayout.Height(26)))
+                    {
+                        SwitchAllToLocal();
+                    }
+                }
             }
 
-            if (PullLocalUPMPackages.IsRunning)
+            if (PullLocalUPMPackages.IsRunning || PackageSourceSwitcher.IsRunning)
             {
                 EditorGUILayout.HelpBox(
-                    "Git operation is running. " +
+                    "A UPM operation is running. " +
                     "Check Unity Console for details.",
                     MessageType.Info);
             }
@@ -216,25 +242,18 @@ namespace GameLib.Editor
             }
         }
 
-        // Exactly four lines: name, version/source, path, buttons. Kept in
-        // lockstep with the four-row status grid and the full-height icon
-        // next to it so every column in the row lines up.
+        // Two compact lines (title+id+version, source+location) kept short
+        // on purpose: the status grid and full-height icon beside this
+        // column stretch to match whichever sibling ends up taller, so the
+        // row still lines up without needing an exact line count here.
         private void DrawPackageInfo(
             GameLibModuleScanner.ModuleInfo module,
             bool isLocal)
         {
             var package = module.Package;
 
-            EditorGUILayout.LabelField(
-                package.name, EditorStyles.boldLabel);
-
-            DrawVersionSourceLine(package, isLocal);
-
-            EditorGUILayout.SelectableLabel(
-                package.resolvedPath,
-                EditorStyles.miniLabel,
-                GUILayout.Height(
-                    EditorGUIUtility.singleLineHeight));
+            DrawTitleLine(package);
+            DrawSourceLine(package, isLocal);
 
             if (module.HasMultipleManifests)
             {
@@ -280,17 +299,35 @@ namespace GameLib.Editor
                         package.resolvedPath;
                 }
             }
+
+            DrawSwitchButtons(package, isLocal);
         }
 
-        private static void DrawVersionSourceLine(
-            PackageInfo package, bool isLocal)
+        private static void DrawTitleLine(PackageInfo package)
+        {
+            string displayName = !string.IsNullOrEmpty(package.displayName)
+                ? package.displayName
+                : package.name;
+
+            EditorGUILayout.LabelField(
+                $"{displayName}  ({package.name} ver.{package.version})",
+                EditorStyles.boldLabel);
+        }
+
+        private static void DrawSourceLine(PackageInfo package, bool isLocal)
         {
             Color sourceColor = GetSourceColor(package.source);
             string hex = ColorUtility.ToHtmlStringRGB(sourceColor);
 
+            string location = isLocal
+                ? package.resolvedPath
+                : DescribeGitLocation(package);
+
+            string truncated = TruncateMiddle(location, SourceLocationMaxChars);
+
             string line =
-                $"Version: {package.version}  |  Source: " +
-                $"<color=#{hex}><b>{package.source}</b></color>";
+                $"Source: <color=#{hex}><b>{package.source}</b></color>  " +
+                $"\"{truncated}\"";
 
             if (!isLocal &&
                 package.git != null &&
@@ -300,10 +337,91 @@ namespace GameLib.Editor
                     ? package.git.hash.Substring(0, 7)
                     : package.git.hash;
 
-                line += $"  |  Rev: {shortHash}";
+                line += $"  (rev {shortHash})";
             }
 
-            EditorGUILayout.LabelField(line, RichMiniLabelStyle);
+            EditorGUILayout.LabelField(
+                new GUIContent(line, location), RichMiniLabelStyle);
+        }
+
+        private static string DescribeGitLocation(PackageInfo package)
+        {
+            if (PackageSourceSwitcher.TryGetKnownGitUrl(
+                    package.name, out string url))
+                return url;
+
+            return !string.IsNullOrEmpty(package.packageId)
+                ? package.packageId
+                : package.name;
+        }
+
+        private static string TruncateMiddle(string text, int maxLength)
+        {
+            if (string.IsNullOrEmpty(text) ||
+                text.Length <= maxLength ||
+                maxLength <= 3)
+                return text;
+
+            int keep = maxLength - 3;
+            int head = Mathf.CeilToInt(keep / 2f);
+            int tail = keep - head;
+
+            return text.Substring(0, head) + "..." +
+                   text.Substring(text.Length - tail);
+        }
+
+        private void DrawSwitchButtons(PackageInfo package, bool isLocal)
+        {
+            bool isGit = package.source == PackageSource.Git;
+
+            if (!isLocal && !isGit)
+                return;
+
+            bool busy =
+                PullLocalUPMPackages.IsRunning ||
+                PackageSourceSwitcher.IsRunning;
+
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                if (isLocal)
+                {
+                    bool canSwitch = PackageSourceSwitcher.TryGetGitSwitch(
+                        package, out _, out string reason);
+
+                    using (new EditorGUI.DisabledScope(busy || !canSwitch))
+                    {
+                        var content = new GUIContent(
+                            "Switch to Git",
+                            canSwitch
+                                ? "Switch this package to its Git source."
+                                : reason);
+
+                        if (GUILayout.Button(content, GUILayout.Width(110)))
+                            SwitchToGit(package);
+                    }
+                }
+
+                if (isGit)
+                {
+                    bool canSwitch = PackageSourceSwitcher.TryGetLocalSwitch(
+                        package,
+                        PackageSourceSwitcher.GetPackagesDirectory(),
+                        out _,
+                        out string reason);
+
+                    using (new EditorGUI.DisabledScope(busy || !canSwitch))
+                    {
+                        var content = new GUIContent(
+                            "Switch to Local",
+                            canSwitch
+                                ? "Switch this package back to its local checkout."
+                                : reason);
+
+                        if (GUILayout.Button(content, GUILayout.Width(110)))
+                            SwitchToLocal(package);
+                    }
+                }
+            }
         }
 
         private static Color GetSourceColor(PackageSource source)
@@ -460,15 +578,26 @@ namespace GameLib.Editor
                 GUI.DrawTexture(padded, icon, ScaleMode.ScaleToFit);
             }
 
-            if (isExpanded)
-            {
-                EditorGUI.LabelField(
-                    new Rect(rect.x, rect.yMax - 16, rect.width, 16),
-                    "▲", EditorStyles.centeredGreyMiniLabel);
-            }
+            DrawExpandArrow(rect, isExpanded);
 
             if (clicked)
                 ToggleExpanded(module.Package.name);
+        }
+
+        // Disclosure arrow pinned to the icon's bottom-right corner; it
+        // sits inside the same clickable rect built above, so clicking it
+        // toggles the row's expanded state along with the rest of the icon.
+        private static void DrawExpandArrow(Rect iconRect, bool isExpanded)
+        {
+            var arrowRect = new Rect(
+                iconRect.xMax - ExpandArrowSize - 2,
+                iconRect.yMax - ExpandArrowSize - 2,
+                ExpandArrowSize, ExpandArrowSize);
+
+            EditorGUI.LabelField(
+                arrowRect,
+                isExpanded ? "▼" : "▶",
+                ExpandArrowStyle);
         }
 
         private void ToggleExpanded(string packageName)
@@ -511,17 +640,6 @@ namespace GameLib.Editor
                             ? module.Package.name
                             : manifest.Name,
                         DetailTitleStyle);
-
-                    EditorGUILayout.Space(4);
-
-                    EditorGUILayout.LabelField(
-                        $"Module version: {manifest.Version}",
-                        EditorStyles.miniLabel);
-
-                    EditorGUILayout.LabelField(
-                        $"Package: {module.Package.name} " +
-                        $"({module.Package.version})",
-                        EditorStyles.miniLabel);
 
                     GUILayout.FlexibleSpace();
                 }
@@ -629,6 +747,24 @@ namespace GameLib.Editor
             }
         }
 
+        private static GUIStyle ExpandArrowStyle
+        {
+            get
+            {
+                if (_expandArrowStyle == null)
+                {
+                    _expandArrowStyle = new GUIStyle(EditorStyles.miniLabel)
+                    {
+                        alignment = TextAnchor.MiddleCenter
+                    };
+
+                    _expandArrowStyle.normal.textColor = StatusInactiveColor;
+                }
+
+                return _expandArrowStyle;
+            }
+        }
+
         private static GUIStyle StatusGreyStyle =>
             _statusGreyStyle ??= CreateStatusStyle(StatusInactiveColor);
 
@@ -682,6 +818,7 @@ namespace GameLib.Editor
         private async void CheckAll()
         {
             GameLibModuleScanner.Scan();
+            _ = PackageSourceSwitcher.RefreshKnownSourcesAsync();
 
             try
             {
@@ -709,6 +846,170 @@ namespace GameLib.Editor
 
             if (this)
                 Repaint();
+        }
+
+        private async void SwitchToGit(PackageInfo package)
+        {
+            await RunSwitchAsync(new[] { package }, toGit: true);
+        }
+
+        private async void SwitchToLocal(PackageInfo package)
+        {
+            await RunSwitchAsync(new[] { package }, toGit: false);
+        }
+
+        private async void SwitchAllToGit()
+        {
+            await RunSwitchAsync(GetAllModulePackages(), toGit: true);
+        }
+
+        private async void SwitchAllToLocal()
+        {
+            await RunSwitchAsync(GetAllModulePackages(), toGit: false);
+        }
+
+        private static IEnumerable<PackageInfo> GetAllModulePackages()
+        {
+            foreach (var module in GameLibModuleScanner.Modules)
+                yield return module.Package;
+        }
+
+        private async Task RunSwitchAsync(
+            IEnumerable<PackageInfo> packages, bool toGit)
+        {
+            try
+            {
+                var plan = PackageSourceSwitcher.BuildPlan(packages, toGit);
+
+                if (plan.Eligible.Count == 0)
+                {
+                    EditorUtility.DisplayDialog(
+                        "UPM Utils",
+                        BuildIneligibleMessage(plan, toGit),
+                        "OK");
+                    return;
+                }
+
+                if (!await ConfirmSwitchAsync(plan, toGit))
+                    return;
+
+                bool success = await PackageSourceSwitcher.SwitchAsync(
+                    plan.Eligible);
+
+                GameLibModuleScanner.Scan();
+                await PackageSourceSwitcher.RefreshKnownSourcesAsync();
+
+                if (!success)
+                {
+                    EditorUtility.DisplayDialog(
+                        "UPM Utils",
+                        "Switch failed. See the Console for details.",
+                        "OK");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                if (this)
+                    Repaint();
+            }
+        }
+
+        private static async Task<bool> ConfirmSwitchAsync(
+            PackageSourceSwitcher.SwitchPlan plan, bool toGit)
+        {
+            var warnings = new List<string>();
+            bool includesSelf = false;
+
+            foreach (var target in plan.Eligible)
+            {
+                if (PackageSourceSwitcher.IsSelfPackage(target.Package))
+                    includesSelf = true;
+
+                var status = await PackageSourceSwitcher.CheckStatusBeforeSwitchAsync(
+                    target.Package, toGit);
+
+                if (status == null)
+                    continue;
+
+                if (status.HasUncommittedChanges ||
+                    status.HasUnpushedChanges ||
+                    status.HasUnpulledChanges)
+                {
+                    warnings.Add(
+                        $"{target.Package.name}: " +
+                        string.Join(", ", DescribeDirty(status)));
+                }
+            }
+
+            var message = new StringBuilder();
+
+            message.AppendLine(
+                toGit
+                    ? $"Switch {plan.Eligible.Count} package(s) to Git."
+                    : $"Switch {plan.Eligible.Count} package(s) to Local.");
+
+            if (warnings.Count > 0)
+            {
+                message.AppendLine();
+                message.AppendLine(
+                    "Warning - uncommitted or unsynced changes found:");
+
+                foreach (var warning in warnings)
+                    message.AppendLine("- " + warning);
+
+                message.AppendLine();
+                message.AppendLine(
+                    "Nothing will be committed, pushed, pulled or " +
+                    "discarded automatically.");
+            }
+
+            if (includesSelf)
+            {
+                message.AppendLine();
+                message.AppendLine(
+                    "This includes the GameLib package that hosts UPM " +
+                    "Utils itself. Scripts may recompile and this " +
+                    "window may close.");
+            }
+
+            return EditorUtility.DisplayDialog(
+                "Confirm Package Source Switch",
+                message.ToString(),
+                "Switch",
+                "Cancel");
+        }
+
+        private static IEnumerable<string> DescribeDirty(
+            PullLocalUPMPackages.PackageGitStatus status)
+        {
+            if (status.HasUncommittedChanges)
+                yield return "uncommitted changes";
+
+            if (status.HasUnpushedChanges)
+                yield return "unpushed commits";
+
+            if (status.HasUnpulledChanges)
+                yield return "unpulled commits";
+        }
+
+        private static string BuildIneligibleMessage(
+            PackageSourceSwitcher.SwitchPlan plan, bool toGit)
+        {
+            var message = new StringBuilder();
+
+            message.AppendLine(
+                toGit
+                    ? "No packages can be switched to Git:"
+                    : "No packages can be switched to Local:");
+
+            foreach (var (package, reason) in plan.Ineligible)
+                message.AppendLine($"- {package.name}: {reason}");
+
+            return message.ToString();
         }
     }
 }

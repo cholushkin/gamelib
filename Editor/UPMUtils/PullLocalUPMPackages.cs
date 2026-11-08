@@ -490,23 +490,72 @@ namespace GameLib.Editor
         private static async Task<PackageGitStatus> ReadStatusAsync(
             PackageInfo package)
         {
+            string name = package != null ? package.name : "(unknown)";
+
+            if (!IsLocal(package) ||
+                string.IsNullOrEmpty(package.resolvedPath))
+            {
+                return new PackageGitStatus
+                {
+                    PackageName = name,
+                    Note = "Not a local or embedded package."
+                };
+            }
+
+            return await ReadStatusAsync(package.resolvedPath, name);
+        }
+
+        // Lets callers check the Git status of a package folder that isn't
+        // currently a registered Local/Embedded package (e.g. the
+        // remembered local checkout of a Git-sourced package), reusing the
+        // same status logic as the registered-package path above.
+        public static Task<PackageGitStatus> CheckPathAsync(
+            string path, string displayName)
+        {
+            return ReadStatusAsync(path, displayName);
+        }
+
+        public static async Task<string> TryGetOriginUrlAsync(string path)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+                    return null;
+
+                string fullPath = Path.GetFullPath(path);
+
+                var root = await RunGitAsync(
+                    fullPath, "rev-parse --show-toplevel");
+
+                if (root.ExitCode != 0 ||
+                    !SamePath(root.StdOut.Trim(), fullPath))
+                    return null;
+
+                var remote = await RunGitAsync(
+                    fullPath, "remote get-url origin");
+
+                return remote.ExitCode == 0
+                    ? remote.StdOut.Trim()
+                    : null;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                return null;
+            }
+        }
+
+        private static async Task<PackageGitStatus> ReadStatusAsync(
+            string resolvedPath, string displayName)
+        {
             var status = new PackageGitStatus
             {
-                PackageName = package != null
-                    ? package.name
-                    : "(unknown)"
+                PackageName = displayName
             };
 
             try
             {
-                if (!IsLocal(package) ||
-                    string.IsNullOrEmpty(package.resolvedPath))
-                {
-                    status.Note = "Not a local or embedded package.";
-                    return status;
-                }
-
-                string path = Path.GetFullPath(package.resolvedPath);
+                string path = Path.GetFullPath(resolvedPath);
 
                 if (!Directory.Exists(path))
                 {
