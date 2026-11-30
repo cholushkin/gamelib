@@ -18,7 +18,6 @@ namespace GameLib.Editor
         private const float StatusCellWidth = 128f;
         private const float StatusGridWidth = StatusCellWidth * 2f;
         private const float IconColumnWidth = 72f;
-        private const float DetailIconSize = 72f;
         private const int SourceLocationMaxChars = 58;
         private const float ExpandArrowSize = 16f;
 
@@ -49,7 +48,6 @@ namespace GameLib.Editor
         private static GUIStyle _statusGreyStyle;
         private static GUIStyle _statusGoodStyle;
         private static GUIStyle _statusBadStyle;
-        private static GUIStyle _detailTitleStyle;
         private static GUIStyle _richTagsStyle;
         private static GUIStyle _expandArrowStyle;
 
@@ -624,29 +622,6 @@ namespace GameLib.Editor
                 return;
             }
 
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                DrawDetailIcon(manifest);
-
-                GUILayout.Space(12);
-
-                using (new EditorGUILayout.VerticalScope(
-                    GUILayout.ExpandHeight(true)))
-                {
-                    GUILayout.FlexibleSpace();
-
-                    EditorGUILayout.LabelField(
-                        string.IsNullOrEmpty(manifest.Name)
-                            ? module.Package.name
-                            : manifest.Name,
-                        DetailTitleStyle);
-
-                    GUILayout.FlexibleSpace();
-                }
-            }
-
-            EditorGUILayout.Space(10);
-
             EditorGUILayout.LabelField(
                 "Description", EditorStyles.boldLabel);
 
@@ -657,20 +632,6 @@ namespace GameLib.Editor
                 EditorStyles.wordWrappedLabel);
 
             DrawDetailTags(manifest);
-        }
-
-        private static void DrawDetailIcon(GameLibModuleManifest manifest)
-        {
-            Rect rect = GUILayoutUtility.GetRect(
-                DetailIconSize,
-                DetailIconSize,
-                GUILayout.Width(DetailIconSize),
-                GUILayout.Height(DetailIconSize));
-
-            var texture = GameLibIconRecolor.GetGreenIcon(manifest.Icon);
-
-            if (texture != null)
-                GUI.DrawTexture(rect, texture, ScaleMode.ScaleToFit);
         }
 
         private static void DrawDetailTags(GameLibModuleManifest manifest)
@@ -711,22 +672,6 @@ namespace GameLib.Editor
                 }
 
                 return _richMiniLabelStyle;
-            }
-        }
-
-        private static GUIStyle DetailTitleStyle
-        {
-            get
-            {
-                if (_detailTitleStyle == null)
-                {
-                    _detailTitleStyle = new GUIStyle(EditorStyles.boldLabel)
-                    {
-                        fontSize = 16
-                    };
-                }
-
-                return _detailTitleStyle;
             }
         }
 
