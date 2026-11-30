@@ -33,6 +33,8 @@ MonoBehaviour:
     Color: {r: 1, g: 0.49803925, b: 1, a: 1}
   - Wildcard: Music
     Color: {r: 0.98823535, g: 0.7490196, b: 0.027450982, a: 1}
+  - Wildcard: Sounds
+    Color: {r: 0.98823535, g: 0.7490196, b: 0.027450982, a: 1}
   - Wildcard: Editor
     Color: {r: 0.49411768, g: 0.29803923, b: 0.29803923, a: 1}
   - Wildcard: Fonts
