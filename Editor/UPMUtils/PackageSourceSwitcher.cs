@@ -17,7 +17,7 @@ namespace GameLib.Editor
     // their Git remote, by rewriting Packages/manifest.json through Unity's
     // own Package Manager client (UnityEditor.PackageManager.Client), which
     // keeps asset GUIDs and package identity consistent across the switch.
-    // Local paths and detected Git origin URLs are remembered per package
+    // Local paths and detected Git remote URLs are remembered per package
     // in UserSettings (machine-local, not committed) so switching back to
     // Local works even after the package has moved to Git.
     public static class PackageSourceSwitcher
@@ -54,6 +54,7 @@ namespace GameLib.Editor
         private const string StoreFileName = "UPMUtilsPackageSources.json";
 
         private static Dictionary<string, SourceRecord> _records;
+        private static Task _refreshTask;
 
         public static bool IsRunning { get; private set; }
 
@@ -105,11 +106,18 @@ namespace GameLib.Editor
             return false;
         }
 
-        // Updates the remembered Local path for every currently Local/
-        // Embedded GameLib module, and detects its Git origin URL for any
-        // module whose URL isn't known yet (one quick `git remote` call per
-        // package, skipped once cached).
-        public static async Task RefreshKnownSourcesAsync()
+        // Updates the remembered Local path and Git remote URL of every
+        // currently Local/Embedded GameLib module. Concurrent callers share
+        // the refresh already in progress.
+        public static Task RefreshKnownSourcesAsync()
+        {
+            if (_refreshTask == null || _refreshTask.IsCompleted)
+                _refreshTask = RefreshKnownSourcesInternalAsync();
+
+            return _refreshTask;
+        }
+
+        private static async Task RefreshKnownSourcesInternalAsync()
         {
             bool changed = false;
 
@@ -136,16 +144,14 @@ namespace GameLib.Editor
                     changed = true;
                 }
 
-                if (string.IsNullOrEmpty(record.GitUrl))
-                {
-                    string url = await PullLocalUPMPackages.TryGetOriginUrlAsync(
-                        package.resolvedPath);
+                string url = await PullLocalUPMPackages.TryGetRemoteUrlAsync(
+                    package.resolvedPath);
 
-                    if (!string.IsNullOrEmpty(url))
-                    {
-                        record.GitUrl = url;
-                        changed = true;
-                    }
+                if (!string.IsNullOrEmpty(url) &&
+                    !string.Equals(record.GitUrl, url, StringComparison.Ordinal))
+                {
+                    record.GitUrl = url;
+                    changed = true;
                 }
             }
 
@@ -174,7 +180,8 @@ namespace GameLib.Editor
 
             if (!TryGetKnownGitUrl(package.name, out string url))
             {
-                reason = "No Git origin URL known for this package yet.";
+                reason = "No Git remote found for this package. " +
+                         "Is its folder a Git repository with a remote?";
                 return false;
             }
 

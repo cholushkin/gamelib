@@ -77,6 +77,8 @@ namespace GameLib.Editor
             public bool HasNewChanges;
         }
 
+        private const int GitTimeoutMilliseconds = 120000;
+
         private static readonly Dictionary<string, PackageGitStatus>
             StatusCache = new Dictionary<string, PackageGitStatus>(
                 StringComparer.OrdinalIgnoreCase);
@@ -515,7 +517,9 @@ namespace GameLib.Editor
             return ReadStatusAsync(path, displayName);
         }
 
-        public static async Task<string> TryGetOriginUrlAsync(string path)
+        // Prefers "origin", then the remote of the current branch's
+        // upstream, then the first configured remote.
+        public static async Task<string> TryGetRemoteUrlAsync(string path)
         {
             try
             {
@@ -531,8 +535,47 @@ namespace GameLib.Editor
                     !SamePath(root.StdOut.Trim(), fullPath))
                     return null;
 
-                var remote = await RunGitAsync(
+                var origin = await RunGitAsync(
                     fullPath, "remote get-url origin");
+
+                if (origin.ExitCode == 0)
+                    return origin.StdOut.Trim();
+
+                string remoteName = null;
+
+                var upstream = await RunGitAsync(
+                    fullPath,
+                    "rev-parse --abbrev-ref --symbolic-full-name @{upstream}");
+
+                if (upstream.ExitCode == 0)
+                {
+                    string value = upstream.StdOut.Trim();
+                    int slash = value.IndexOf('/');
+
+                    if (slash > 0)
+                        remoteName = value.Substring(0, slash);
+                }
+
+                if (remoteName == null)
+                {
+                    var remotes = await RunGitAsync(fullPath, "remote");
+
+                    if (remotes.ExitCode == 0)
+                    {
+                        string[] names = remotes.StdOut.Split(
+                            new[] { '\r', '\n' },
+                            StringSplitOptions.RemoveEmptyEntries);
+
+                        if (names.Length > 0)
+                            remoteName = names[0].Trim();
+                    }
+                }
+
+                if (string.IsNullOrEmpty(remoteName))
+                    return null;
+
+                var remote = await RunGitAsync(
+                    fullPath, $"remote get-url {remoteName}");
 
                 return remote.ExitCode == 0
                     ? remote.StdOut.Trim()
@@ -777,7 +820,23 @@ namespace GameLib.Editor
                     StandardErrorEncoding = Encoding.UTF8
                 };
 
-                process.Start();
+                // Fail instead of waiting for a console credential prompt
+                // nobody can answer from inside Unity.
+                process.StartInfo.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
+
+                try
+                {
+                    process.Start();
+                }
+                catch (Exception e)
+                {
+                    return new GitResult
+                    {
+                        ExitCode = -1,
+                        StdOut = "",
+                        StdErr = $"Could not start git (is it on PATH?): {e.Message}"
+                    };
+                }
 
                 var stdoutTask =
                     process.StandardOutput.ReadToEndAsync();
@@ -785,7 +844,28 @@ namespace GameLib.Editor
                 var stderrTask =
                     process.StandardError.ReadToEndAsync();
 
-                await Task.Run(() => process.WaitForExit());
+                bool exited = await Task.Run(
+                    () => process.WaitForExit(GitTimeoutMilliseconds));
+
+                if (!exited)
+                {
+                    try
+                    {
+                        process.Kill();
+                    }
+                    catch (Exception)
+                    {
+                        // Already exited between the timeout and Kill.
+                    }
+
+                    return new GitResult
+                    {
+                        ExitCode = -1,
+                        StdOut = "",
+                        StdErr = $"git {arguments} timed out after " +
+                                 $"{GitTimeoutMilliseconds / 1000} s."
+                    };
+                }
 
                 return new GitResult
                 {

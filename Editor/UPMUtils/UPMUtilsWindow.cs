@@ -509,7 +509,10 @@ namespace GameLib.Editor
                     "Diverged", status?.IsDiverged ?? false, false),
                 new StatusCell(
                     "No upstream",
-                    !(status?.HasUpstream ?? true), false),
+                    status != null &&
+                    status.IsStandaloneRepository &&
+                    !status.HasUpstream &&
+                    string.IsNullOrEmpty(status.Error), false),
                 new StatusCell(
                     "Fetch failed",
                     !string.IsNullOrEmpty(status?.RemoteCheckError), false),
@@ -824,6 +827,8 @@ namespace GameLib.Editor
         {
             try
             {
+                await PackageSourceSwitcher.RefreshKnownSourcesAsync();
+
                 var plan = PackageSourceSwitcher.BuildPlan(packages, toGit);
 
                 if (plan.Eligible.Count == 0)
@@ -841,8 +846,10 @@ namespace GameLib.Editor
                 bool success = await PackageSourceSwitcher.SwitchAsync(
                     plan.Eligible);
 
-                GameLibModuleScanner.Scan();
-                await PackageSourceSwitcher.RefreshKnownSourcesAsync();
+                // Package folders move and scripts recompile right after a
+                // switch; touching the AssetDatabase now can crash the
+                // editor, so rescan only once Unity is idle again.
+                RescanWhenIdle();
 
                 if (!success)
                 {
@@ -863,6 +870,25 @@ namespace GameLib.Editor
             }
         }
 
+        private static void RescanWhenIdle()
+        {
+            EditorApplication.update -= RescanIfIdle;
+            EditorApplication.update += RescanIfIdle;
+        }
+
+        private static void RescanIfIdle()
+        {
+            if (EditorApplication.isCompiling || EditorApplication.isUpdating)
+                return;
+
+            EditorApplication.update -= RescanIfIdle;
+
+            GameLibModuleScanner.Scan();
+            _ = PackageSourceSwitcher.RefreshKnownSourcesAsync();
+
+            UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+        }
+
         private static async Task<bool> ConfirmSwitchAsync(
             PackageSourceSwitcher.SwitchPlan plan, bool toGit)
         {
@@ -877,16 +903,13 @@ namespace GameLib.Editor
                 var status = await PackageSourceSwitcher.CheckStatusBeforeSwitchAsync(
                     target.Package, toGit);
 
-                if (status == null)
-                    continue;
+                var problems = new List<string>(DescribeDirty(status));
 
-                if (status.HasUncommittedChanges ||
-                    status.HasUnpushedChanges ||
-                    status.HasUnpulledChanges)
+                if (problems.Count > 0)
                 {
                     warnings.Add(
                         $"{target.Package.name}: " +
-                        string.Join(", ", DescribeDirty(status)));
+                        string.Join(", ", problems));
                 }
             }
 
@@ -897,11 +920,21 @@ namespace GameLib.Editor
                     ? $"Switch {plan.Eligible.Count} package(s) to Git."
                     : $"Switch {plan.Eligible.Count} package(s) to Local.");
 
+            if (plan.Ineligible.Count > 0)
+            {
+                message.AppendLine();
+                message.AppendLine(
+                    $"Skipped {plan.Ineligible.Count} package(s):");
+
+                foreach (var (package, reason) in plan.Ineligible)
+                    message.AppendLine($"- {package.name}: {reason}");
+            }
+
             if (warnings.Count > 0)
             {
                 message.AppendLine();
                 message.AppendLine(
-                    "Warning - uncommitted or unsynced changes found:");
+                    "Warning - uncommitted, unsynced or unknown state:");
 
                 foreach (var warning in warnings)
                     message.AppendLine("- " + warning);
@@ -931,6 +964,19 @@ namespace GameLib.Editor
         private static IEnumerable<string> DescribeDirty(
             PullLocalUPMPackages.PackageGitStatus status)
         {
+            if (status == null)
+            {
+                yield return "status could not be checked";
+                yield break;
+            }
+
+            if (!string.IsNullOrEmpty(status.Error))
+                yield return "Git error";
+            else if (!string.IsNullOrEmpty(status.RemoteCheckError))
+                yield return "fetch failed, push state unknown";
+            else if (status.IsStandaloneRepository && !status.HasUpstream)
+                yield return "no upstream, push state unknown";
+
             if (status.HasUncommittedChanges)
                 yield return "uncommitted changes";
 
