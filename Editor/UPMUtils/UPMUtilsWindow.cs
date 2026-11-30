@@ -169,6 +169,16 @@ namespace GameLib.Editor
                         SwitchAllToLocal();
                     }
                 }
+
+                if (GUILayout.Button(
+                    new GUIContent(
+                        "Update Git Modules to Latest",
+                        "Fetch the latest commit of every Git-sourced " +
+                        "module and update packages-lock.json."),
+                    GUILayout.Height(26)))
+                {
+                    UpdateGitModules();
+                }
             }
 
             if (PullLocalUPMPackages.IsRunning || PackageSourceSwitcher.IsRunning)
@@ -814,6 +824,59 @@ namespace GameLib.Editor
         private async void SwitchAllToLocal()
         {
             await RunSwitchAsync(GetAllModulePackages(), toGit: false);
+        }
+
+        private async void UpdateGitModules()
+        {
+            try
+            {
+                var packages = PackageSourceSwitcher.GetGitPackages(
+                    GetAllModulePackages());
+
+                if (packages.Count == 0)
+                {
+                    EditorUtility.DisplayDialog(
+                        "UPM Utils",
+                        "No GameLib modules are installed from Git.",
+                        "OK");
+                    return;
+                }
+
+                var names = new StringBuilder();
+
+                foreach (var package in packages)
+                    names.AppendLine("- " + package.name);
+
+                if (!EditorUtility.DisplayDialog(
+                        "Update Git Modules",
+                        $"Fetch the latest commit for {packages.Count} " +
+                        $"module(s)?\n\n{names}",
+                        "Update",
+                        "Cancel"))
+                    return;
+
+                bool success =
+                    await PackageSourceSwitcher.UpdateGitPackagesAsync(packages);
+
+                RescanWhenIdle();
+
+                if (!success)
+                {
+                    EditorUtility.DisplayDialog(
+                        "UPM Utils",
+                        "Update failed. See the Console for details.",
+                        "OK");
+                }
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+            }
+            finally
+            {
+                if (this)
+                    Repaint();
+            }
         }
 
         private static IEnumerable<PackageInfo> GetAllModulePackages()

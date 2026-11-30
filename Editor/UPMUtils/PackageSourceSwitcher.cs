@@ -272,12 +272,52 @@ namespace GameLib.Editor
             return Task.FromResult<PullLocalUPMPackages.PackageGitStatus>(null);
         }
 
-        public static async Task<bool> SwitchAsync(
+        public static Task<bool> SwitchAsync(
             IReadOnlyList<(PackageInfo Package, string Specifier)> targets)
         {
             if (targets == null || targets.Count == 0)
-                return false;
+                return Task.FromResult(false);
 
+            var adds = new string[targets.Count];
+
+            for (int i = 0; i < targets.Count; i++)
+                adds[i] = $"{targets[i].Package.name}@{targets[i].Specifier}";
+
+            return AddPackagesAsync(adds, "Switched");
+        }
+
+        public static List<PackageInfo> GetGitPackages(IEnumerable<PackageInfo> packages)
+        {
+            var result = new List<PackageInfo>();
+
+            foreach (var package in packages)
+            {
+                if (package != null &&
+                    package.source == PackageSource.Git &&
+                    !string.IsNullOrEmpty(package.packageId))
+                    result.Add(package);
+            }
+
+            return result;
+        }
+
+        // Re-adding a Git package with its own URL makes UPM fetch the
+        // latest commit of that URL and rewrite its packages-lock.json entry.
+        public static Task<bool> UpdateGitPackagesAsync(IReadOnlyList<PackageInfo> packages)
+        {
+            if (packages == null || packages.Count == 0)
+                return Task.FromResult(false);
+
+            var adds = new string[packages.Count];
+
+            for (int i = 0; i < packages.Count; i++)
+                adds[i] = packages[i].packageId;
+
+            return AddPackagesAsync(adds, "Updated");
+        }
+
+        private static async Task<bool> AddPackagesAsync(string[] adds, string doneVerb)
+        {
             if (IsRunning)
             {
                 Debug.LogWarning(
@@ -290,11 +330,6 @@ namespace GameLib.Editor
 
             try
             {
-                var adds = new string[targets.Count];
-
-                for (int i = 0; i < targets.Count; i++)
-                    adds[i] = $"{targets[i].Package.name}@{targets[i].Specifier}";
-
                 Debug.Log(
                     "[UPM Switch] Updating manifest for:\n" +
                     string.Join("\n", adds));
@@ -312,7 +347,7 @@ namespace GameLib.Editor
                 }
 
                 Debug.Log(
-                    $"[UPM Switch] Switched {targets.Count} package(s). " +
+                    $"[UPM Switch] {doneVerb} {adds.Length} package(s). " +
                     "Unity will resolve and recompile as needed.");
                 return true;
             }
