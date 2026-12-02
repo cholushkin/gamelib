@@ -12,6 +12,9 @@ namespace GameLib.Editor
     {
         public string label = "Game Tools";
 
+        [ToolbarLabelSelector]
+        public string dynamicLabel;
+
         public List<ToolbarButton> buttons = new();
 
         [Serializable]

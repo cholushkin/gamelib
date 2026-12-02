@@ -19,10 +19,10 @@ namespace GameLib.Editor
             if (config == null)
                 yield break;
 
-            if (!string.IsNullOrEmpty(config.label))
+            foreach (var text in new[] { config.label, ToolbarLabelAttribute.Invoke(config.dynamicLabel) })
             {
-                yield return new MainToolbarLabel(
-                    new MainToolbarContent(config.label));
+                if (!string.IsNullOrEmpty(text))
+                    yield return new MainToolbarLabel(new MainToolbarContent(text, text));
             }
 
             foreach (var button in config.buttons)
@@ -51,6 +51,12 @@ namespace GameLib.Editor
             var path = AssetDatabase.GUIDToAssetPath(guids[0]);
 
             return AssetDatabase.LoadAssetAtPath<GameLibToolbarConfig>(path);
+        }
+
+        [InitializeOnLoadMethod]
+        private static void RefreshOnFocus()
+        {
+            EditorApplication.focusChanged += _ => Refresh();
         }
 
         public static void Refresh()
