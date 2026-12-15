@@ -38,6 +38,7 @@ namespace GameLib.SceneFlow
         private readonly LifetimeScope _hostScope;
         private readonly Dictionary<string, LoadedScene> _loaded = new();
         private readonly SemaphoreSlim _lock = new(1, 1);
+        private bool _isDisposed;
 
         private readonly Subject<string> _onLoadStarted = new();
         private readonly Subject<float> _onLoadProgress = new();
@@ -195,12 +196,15 @@ namespace GameLib.SceneFlow
             var newlyLoaded = new List<string>();
             try
             {
-                _onLoadStarted.OnNext(context);
-                _onLoadProgress.OnNext(0f);
+                Emit(_onLoadStarted, context);
+                Emit(_onLoadProgress, 0f);
 
                 var total = plan.LoadOrder.Count;
                 for (var i = 0; i < total; i++)
                 {
+                    if (_isDisposed)
+                        return SceneFlowResult.Cancelled(context);
+
                     if (ct.IsCancellationRequested)
                         return await FailAsync(SceneFlowResult.Cancelled(context), newlyLoaded, "ExecutePlan");
 
@@ -234,7 +238,7 @@ namespace GameLib.SceneFlow
                     {
                         var normalized = (index + p) / total;
                         progress?.Report(normalized);
-                        _onLoadProgress.OnNext(normalized);
+                        Emit(_onLoadProgress, normalized);
                     });
 
                     var loadResult = await LoadSceneAsync(guid, definition, parentGuid, parentResolution.Scope, stepProgress, ct);
@@ -253,9 +257,9 @@ namespace GameLib.SceneFlow
                         return await FailAsync(SceneFlowResult.Failed(context, $"Unity rejected SetActiveScene for '{plan.ActiveSceneGuid}' ({activeEntry.Scene.name})."), newlyLoaded, "SetActiveScene");
                 }
 
-                _onLoadProgress.OnNext(1f);
+                Emit(_onLoadProgress, 1f);
                 var success = SceneFlowResult.Succeeded(context);
-                _onLoadCompleted.OnNext(success);
+                Emit(_onLoadCompleted, success);
                 return success;
             }
             catch (OperationCanceledException)
@@ -282,7 +286,7 @@ namespace GameLib.SceneFlow
                 await RollbackAsync(newlyLoaded);
 
             LogFailure(failure, stage);
-            _onLoadFailed.OnNext(failure);
+            Emit(_onLoadFailed, failure);
             return failure;
         }
 
@@ -579,13 +583,19 @@ namespace GameLib.SceneFlow
             }
         }
 
+        private void Emit<T>(Subject<T> subject, T value)
+        {
+            if (!_isDisposed)
+                subject.OnNext(value);
+        }
+
         public void Dispose()
         {
+            _isDisposed = true;
             _onLoadStarted.Dispose();
             _onLoadProgress.Dispose();
             _onLoadCompleted.Dispose();
             _onLoadFailed.Dispose();
-            _lock.Dispose();
         }
     }
 }
