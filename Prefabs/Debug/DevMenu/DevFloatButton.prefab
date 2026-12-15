@@ -15,7 +15,7 @@ GameObject:
   - component: {fileID: 322583310566653636}
   - component: {fileID: 4042101302489967699}
   m_Layer: 0
-  m_Name: DevEntryButton
+  m_Name: DevFloatButton
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

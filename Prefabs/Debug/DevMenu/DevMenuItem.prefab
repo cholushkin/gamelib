@@ -273,7 +273,7 @@ GameObject:
   - component: {fileID: 9022772975968967321}
   - component: {fileID: 7725499632699428313}
   m_Layer: 0
-  m_Name: DevEntryMenuItem
+  m_Name: DevMenuItem
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

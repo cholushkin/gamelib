@@ -125,6 +125,10 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 838417622890962858}
     m_Modifications:
+    - target: {fileID: 436099695129850150, guid: 1785927c87aa169498ca6598e1593360, type: 3}
+      propertyPath: m_Sprite
+      value: 
+      objectReference: {fileID: 21300000, guid: a2a83136d6eb7134a904cf73b6051b2e, type: 3}
     - target: {fileID: 732423778146991231, guid: 1785927c87aa169498ca6598e1593360, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -256,7 +260,7 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 1179360751405025012, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
       propertyPath: onButtonClicked.m_PersistentCalls.m_Calls.Array.data[0].m_Target
-      value:
+      value: 
       objectReference: {fileID: 2734183192742330929}
     - target: {fileID: 1179360751405025012, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
       propertyPath: onButtonClicked.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
@@ -318,6 +322,10 @@ PrefabInstance:
       propertyPath: m_AnchoredPosition.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 3190654523838450281, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
+      propertyPath: m_TargetGraphic
+      value: 
+      objectReference: {fileID: 4342776108911336375}
     - target: {fileID: 4542069282371295529, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5
@@ -464,6 +472,17 @@ RectTransform:
   m_CorrespondingSourceObject: {fileID: 4542069282371295529, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
   m_PrefabInstance: {fileID: 2464042543781046649}
   m_PrefabAsset: {fileID: 0}
+--- !u!114 &4342776108911336375 stripped
+MonoBehaviour:
+  m_CorrespondingSourceObject: {fileID: 2195129334504780494, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}
+  m_PrefabInstance: {fileID: 2464042543781046649}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
 --- !u!114 &4615048083853553950 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 7077961400705144935, guid: 16cfe2056c1de6546b44dba4d28be6ed, type: 3}

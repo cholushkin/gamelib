@@ -1108,7 +1108,7 @@ GameObject:
   - component: {fileID: 3363890335598631325}
   - component: {fileID: 506350561003213538}
   m_Layer: 5
-  m_Name: DevMenu(Overlays)
+  m_Name: Overlays
   m_TagString: Untagged
   m_Icon: {fileID: 4162164826716764455, guid: 0000000000000000d000000000000000, type: 0}
   m_NavMeshLayer: 0
