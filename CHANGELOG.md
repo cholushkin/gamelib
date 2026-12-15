@@ -4,6 +4,7 @@ All notable changes to this package will be documented in this file.
 
 ## [Unreleased]
 ### Changed
+- `DebugOverlayBase.BlocksInput` is now public and set by a `Blocks Input` checkbox, off by default (it was always on). Tick it on overlays that need input.
 - Replaced DOTween with [LitMotion](https://github.com/annulusgames/LitMotion) across `ProceduralAnimation/` and `GUI/` (`ScreenFaderSingleton`, `ScreenTransitionProcessor`) — DOTween is no longer a dependency.
 - Removed the hard dependency on `com.qcat.versionhistory`: `DebugWidgetVersionHistory` and its demo prefabs moved to the VersionHistory package's own optional `Integrations/GameLib` assembly.
 - README: documented the UPM-window install flow for each manual dependency, added minimal ZLogger/VitalRouter (NuGet-based) install steps, added LitMotion.

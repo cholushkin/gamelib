@@ -11,10 +11,13 @@ namespace GameLib
         public Transform Content;
         public int GroupdIndex;
 
+        [SerializeField]
+        [Tooltip("Enable for overlays the user interacts with. Display-only overlays leave gameplay input alone.")]
+        private bool _blocksInput;
+
         protected ILayeredInputService InputService;
 
-        /// Overlays that merely display information and shouldn't interrupt gameplay can override this to false.
-        protected virtual bool BlocksInput => true;
+        public virtual bool BlocksInput => _blocksInput;
 
         [Inject]
         public void Construct(ILayeredInputService inputService)
