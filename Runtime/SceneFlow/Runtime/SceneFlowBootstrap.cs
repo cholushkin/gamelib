@@ -15,7 +15,7 @@ namespace GameLib.SceneFlow
     // Composition root placed on either the configured Bootstrap scene (profile runs) or the
     // Development Host scene (isolated runs) - the same component serves both roles since the
     // resolution logic is symmetric. Resolves the one-shot Editor launch request before the
-    // container builds (falling back to SceneFlowSettings.DefaultProfile in a player build or
+    // container builds (falling back to SceneFlowSettings.StartupProfile in a player build or
     // ordinary Editor Play), runs the selected SceneFlowInstallers in Configure, then drives
     // SceneOrchestrator via SceneFlowStartup once construction completes.
     public sealed class SceneFlowBootstrap : LifetimeScope
@@ -69,9 +69,9 @@ namespace GameLib.SceneFlow
                 return;
             }
 
-            if (Settings != null && Settings.DefaultProfile != null)
+            if (Settings != null && Settings.StartupProfile != null)
             {
-                BuildProfilePlan(Settings.DefaultProfile);
+                BuildProfilePlan(Settings.StartupProfile);
                 return;
             }
 

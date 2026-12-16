@@ -17,10 +17,17 @@ namespace GameLib.SceneFlow
     public sealed class SceneFlowSettings : ScriptableObject
     {
         [field: SerializeField] public RunProfile DefaultProfile { get; internal set; }
+        [field: SerializeField] public RunProfile DebugProfile { get; internal set; }
         [field: SerializeField] public List<SceneFlowInstaller> DefaultIsolationInstallers { get; internal set; } = new();
 
         [SerializeField] private string _bootstrapScenePath;
         [SerializeField] private string _developmentHostScenePath;
+
+#if CONSOLE || (DEBUG && !UNITY_EDITOR)
+        public RunProfile StartupProfile => DebugProfile != null ? DebugProfile : DefaultProfile;
+#else
+        public RunProfile StartupProfile => DefaultProfile;
+#endif
 
         public string BootstrapScenePath => _bootstrapScenePath;
         public string DevelopmentHostScenePath => _developmentHostScenePath;

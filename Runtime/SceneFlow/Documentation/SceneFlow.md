@@ -19,7 +19,7 @@ launcher, validator), `GameLib.SceneFlow.Tests` (EditMode). The runtime asmdef i
 | `SceneDefinition` | `Scene` (Addressable `AssetReference` to a `.unity`), `RequiredScenes` | One per scene. "This scene can't exist without those scenes also loaded." Identity = the scene asset's GUID. |
 | `RunProfile` | `Scenes`, `ActiveScene`, `Installers`, `ParentOverrides` | One launch scenario: which scenes to request, which becomes Unity's active scene, which services exist. |
 | `SceneFlowInstaller` | (your subclass) | `ScriptableObject` + VContainer `IInstaller`. Registers services into the **host** scope before anything loads. |
-| `SceneFlowSettings` | `DefaultProfile`, `DefaultIsolationInstallers`, Bootstrap scene, DevelopmentHost scene | Exactly **one** per project. More than one = every launch fails with an error listing them. |
+| `SceneFlowSettings` | `DefaultProfile`, `DebugProfile`, `DefaultIsolationInstallers`, Bootstrap scene, DevelopmentHost scene | Exactly **one** per project. More than one = every launch fails with an error listing them. |
 
 Create them via **Create → GameLib → SceneFlow → …**.
 
@@ -100,7 +100,11 @@ picker) a different installer list - no scene changes needed.
 | Toolbar **▶ Isolated** | DevelopmentHost | Only the selected/open scene (+ its required scenes); installers from the toolbar's Isolation dropdown, or `DefaultIsolationInstallers` if empty |
 | Ctrl+P with Boot open | Boot | `SceneFlowSettings.DefaultProfile` |
 | Ctrl+P with any other scene open | - | **SceneFlow is not involved** - Unity plays that scene as-is |
-| Player build | Boot | `DefaultProfile` (isolated runs are Editor-only) |
+| Player build | Boot | `DefaultProfile`, or `DebugProfile` with a debug define (see below). Isolated runs are Editor-only |
+
+The startup profile is `DebugProfile` when the `CONSOLE` define is set, or when `DEBUG` is set outside
+the Editor (Unity sets it in development builds). Otherwise, or when `DebugProfile` is unassigned, it is
+`DefaultProfile`. `CONSOLE` also applies to Ctrl+P with Boot open.
 
 The toolbar (`GameLib/SceneFlow`, left side) saves modified scenes, sets
 `EditorSceneManager.playModeStartScene` for that one Play session, and passes the request through
